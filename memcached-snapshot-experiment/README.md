@@ -51,7 +51,7 @@ chmod +x *.sh
 - 提高 SET 比例 / 增大 value / 增加 QPS → 更多内存写入和 slab 分配 → 脏页显著增加。
 通过对比不同配置快照增量大小，刻画 **内存写入模式 与 快照增量大小** 的关系。
 ---
-## � 极简模式
+## 🔁 极简模式
 ```bash
 # 写入主导
 ./run_simple_experiment.sh --duration 180 --scenario write-heavy
@@ -59,7 +59,30 @@ chmod +x *.sh
 ./run_simple_experiment.sh --duration 180 --scenario read-heavy
 ```
 写入主导：较多 set 覆盖，脏页更高；读取主导：set 批次减少、get 增加。
-参数：`--duration`、`--scenario write-heavy|read-heavy`，可选 `--mem`。
+参数：`--duration`、`--scenario write-heavy|read-heavy`。
+
+前置条件说明：
+| 项目 | 必需状态/文件 | 如何获得 | 备注 |
+|------|---------------|----------|------|
+| memcached 进程 | 运行中 | 现在由 `prepare_memcached_input.sh` 在端口未占用时自动启动 | run_simple 仅复用，不自启 |
+| 预填充 keys (可选) | 缓存中已有一定 key | `./prepare_memcached_input.sh --keys 50000 --size 512` | 增加更真实命中/更新比 |
+
+快速示例：
+```bash
+# 预填充并（必要时）启动 memcached
+./prepare_memcached_input.sh --keys 60000 --size 256
+# 运行简单写入主导场景
+./run_simple_experiment.sh --duration 180 --scenario write-heavy
+```
+
+### ⏱️ 按迭代次数模式（新）
+一次迭代 = 一批 SET + 一批 GET：
+```bash
+./run_simple_iterations.sh --iterations 200 --scenario write-heavy
+./run_simple_iterations.sh --iterations 500 --scenario read-heavy
+```
+日志：`logs/simple_iterations.log`，末尾给出平均迭代耗时。
+参数：`--iterations`、`--scenario`。
 ---
 ## �📂 项目结构
 ```

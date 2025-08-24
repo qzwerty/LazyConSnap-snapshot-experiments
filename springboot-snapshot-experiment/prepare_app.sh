@@ -5,36 +5,49 @@ set -euo pipefail
 WORKDIR="./workdir"
 APP_NAME="demo-springboot-app"
 APP_DIR="$WORKDIR/$APP_NAME"
-SPRING_VERSION="3.2.5"
+# Use a Spring Boot 2.x line compatible with Java 11
+SPRING_VERSION="2.7.13"
 
 mkdir -p "$WORKDIR"
 
-if [ ! -d "$APP_DIR" ]; then
-    echo "[INFO] Creating Spring Boot demo app..."
-    mkdir -p "$APP_DIR/src/main/java/com/example/demo" "$APP_DIR/src/main/resources"
+FORCE=0
+if [[ "${1:-}" == "--force" ]]; then FORCE=1; fi
+
+generate_pom() {
     cat > "$APP_DIR/pom.xml" <<POM
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>${SPRING_VERSION}</version>
+        <relativePath/>
+    </parent>
     <groupId>com.example</groupId>
     <artifactId>${APP_NAME}</artifactId>
     <version>1.0.0</version>
+    <packaging>jar</packaging>
     <properties>
         <java.version>11</java.version>
-        <spring.boot.version>${SPRING_VERSION}</spring.boot.version>
     </properties>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
-            <version>${SPRING_VERSION}</version>
         </dependency>
     </dependencies>
     <build>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <release>\${java.version}</release>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>${SPRING_VERSION}</version>
                 <configuration>
                     <mainClass>com.example.demo.DemoApplication</mainClass>
                 </configuration>
@@ -43,6 +56,12 @@ if [ ! -d "$APP_DIR" ]; then
     </build>
 </project>
 POM
+}
+
+if [ ! -d "$APP_DIR" ]; then
+        echo "[INFO] Creating Spring Boot demo app..."
+        mkdir -p "$APP_DIR/src/main/java/com/example/demo" "$APP_DIR/src/main/resources"
+        generate_pom
     cat > "$APP_DIR/src/main/java/com/example/demo/DemoApplication.java" <<'JAVA'
 package com.example.demo;
 import org.springframework.boot.SpringApplication;import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -78,4 +97,13 @@ JAVA
     echo "[INFO] Demo Spring Boot app created."
 else
     echo "[INFO] App already exists: $APP_DIR"
+    if ! grep -q 'spring-boot-starter-parent' "$APP_DIR/pom.xml"; then
+        if [ "$FORCE" -eq 1 ]; then
+            echo "[INFO] Upgrading existing pom.xml to include Spring Boot parent for fat jar..."
+            cp "$APP_DIR/pom.xml" "$APP_DIR/pom.xml.bak.$(date +%s)"
+            generate_pom
+        else
+            echo "[WARN] Existing pom.xml missing Spring Boot parent (fat jar likely not created). Run: ./prepare_app.sh --force  重新生成。"
+        fi
+    fi
 fi

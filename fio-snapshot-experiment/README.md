@@ -62,6 +62,29 @@ mixed：交替 randwrite / randread，脏页产生中等并伴随缓存命中。
 write-heavy：只执行 randwrite，iodepth=64 放大并发 & 写放大。
 公共参数：`--duration`、`--scenario mixed|write-heavy`。
 安全：日志目录 >200MB 自动提前停止；测试文件大小由准备阶段决定，不会扩容。
+
+前置条件说明：
+| 场景 | 必需文件 | 如何获得 | 备注 |
+|------|----------|----------|------|
+| mixed / write-heavy | `workdir/fio_test_file` | `./prepare_fio_input.sh --size 2048` | 文件大小决定基线工作集 |
+
+快速示例：
+```bash
+./prepare_fio_input.sh --size 1024
+./run_simple_experiment.sh --duration 180 --scenario write-heavy
+```
+
+### ⏱️ 按迭代次数模式（新）
+固定迭代：
+```bash
+# 40 个 mixed 迭代
+./run_simple_iterations.sh --iterations 40 --scenario mixed
+# 100 个纯写迭代
+./run_simple_iterations.sh --iterations 100 --scenario write-heavy
+```
+mixed 迭代=写1s+读1s；write-heavy 迭代=写1s。
+日志：`logs/simple_iterations.log` 含平均耗时。
+参数：`--iterations`、`--scenario`。
 ---
 ## 📂 项目结构
 ```
@@ -76,12 +99,5 @@ write-heavy：只执行 randwrite，iodepth=64 放大并发 & 写放大。
 └── README.md
 ```
 ---
-## 📝 许可证
-MIT License
-└── README.md
-```
-
----
-
 ## 📝 许可证
 MIT License

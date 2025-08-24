@@ -104,6 +104,28 @@ chmod +x *.sh
 
 关键参数：`--duration`、`--scenario alloc|compute|mix`（默认 mix）。
 
+前置条件说明：
+| 场景 | 必需文件/状态 | 如何获得 | 备注 |
+|------|----------------|----------|------|
+| alloc / compute / mix | 已生成 demo 应用 Jar | `./prepare_app.sh` (会自动 mvn package) | 首次 simple 会再构建一次缓存依赖 |
+| 可选端口固定 | 指定端口未被占用 | 传 `--port <P>` | 默认随机 8100+ |
+
+快速示例：
+```bash
+./prepare_app.sh
+./run_simple_experiment.sh --duration 300 --scenario mix --heap 512
+```
+
+### ⏱️ 按迭代次数模式（新）
+固定迭代数 (alloc/compute/mix) 衡量总时间：
+```bash
+./run_simple_iterations.sh --iterations 200 --scenario mix --heap 512
+./run_simple_iterations.sh --iterations 150 --scenario alloc --heap 512
+```
+可选：`--sleep 0` 去除迭代间歇。
+参数：`--iterations`、`--scenario`、`--heap`、`--sleep`。
+日志：`logs/simple_iterations.log` 含 `elapsed_seconds` 与平均迭代耗时。
+
 ---
 
 ## 📂 项目结构

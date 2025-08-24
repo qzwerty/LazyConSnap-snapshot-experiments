@@ -1,80 +1,159 @@
-# MySQL OLTP Snapshot Experiment
-基于 **sysbench MySQL OLTP (读写/只读)** 的基准，通过调节线程数、表规模、只读/读写模式，控制事务与数据写入强度，观测虚拟机快照增量文件大小变化。
----
-## 📋 环境要求
-- Ubuntu 16.x
-- MySQL Server 5.7+/8.x（apt 默认版本）
-- `sysbench` 基准工具
-- `time` 统计资源
----
-## 📦 安装
+# MySQL OLTP Snapshot Experiment - 修复版
+
+基于你原始工作的 `mysql_loads` 脚本，我已经完全重写了 `mysql-oltp-snapshot-experiment` 目录中的关键脚本，确保它们能够正确工作。
+
+## 🔧 主要修复
+
+### 1. 修复的脚本
+- `prepare_mysql_oltp.sh` - 基于 `mysql_loads/mysql_prepare.sh` 重写
+- `run_mysql_oltp_experiment.sh` - 基于 `mysql_loads/mysql_workload.sh` 重写  
+- `run_simple_experiment.sh` - 简化版本，直接使用sysbench
+- `cleanup_mysql_data.sh` - 新增，基于 `mysql_loads/mysql_cleanup.sh`
+
+### 2. 关键改进
+- **兼容性**: 优先使用 sysbench 0.4.x 语法（`--test=oltp`），与你的Ubuntu 16环境兼容
+- **错误处理**: 增强了连接检查和错误提示
+- **工作负载**: 采用你原始脚本中证明有效的4阶段工作负载模式
+- **日志记录**: 改进了性能摘要提取和日志格式
+
+## 🚀 使用方法
+
+### 1. 准备数据库
 ```bash
-git clone https://github.com/<your-username>/mysql-oltp-snapshot-experiment.git
-cd mysql-oltp-snapshot-experiment
-chmod +x *.sh
-./install.sh
+# 使用与原始脚本相同的参数
+./prepare_mysql_oltp.sh --tables 16 --table-size 100000 --threads 10
 ```
----
-## 🧪 数据准备
+
+### 2. 运行完整实验（推荐）
 ```bash
-./prepare_mysql_oltp.sh --tables 16 --table-size 100000
+# 读写混合工作负载（4个阶段，类似原始mysql_workload.sh）
+./run_mysql_oltp_experiment.sh --threads 4 --time 90
+
+# 只读工作负载
+./run_mysql_oltp_experiment.sh --threads 4 --time 90 --readonly
 ```
+
+### 3. 运行简单实验
+```bash
+# 写入为主的工作负载
+./run_simple_experiment.sh --duration 180 --scenario write-heavy --threads 4
+
+# 只读工作负载  
+./run_simple_experiment.sh --duration 180 --scenario read-only --threads 4
+```
+
+### 4. 按迭代次数模式（新增）
+用于测量固定操作次数的总耗时与每次平均耗时：
+```bash
+# 写入为主的工作负载 - 执行 50 次迭代
+./run_simple_iterations.sh --iterations 50 --scenario write-heavy --threads 4
+
+# 只读工作负载 - 执行 100 次迭代
+./run_simple_iterations.sh --iterations 100 --scenario read-only --threads 4
+```
+迭代定义：
+- **write-heavy**: 每次迭代执行 500 个写操作（UPDATE/INSERT/DELETE + SELECT）
+- **read-only**: 每次迭代执行 1000 个读操作（SELECT）
+
+日志：`logs/simple_iterations.log`，末尾包含总耗时、平均每次迭代耗时、总操作数、平均每秒操作数等指标。
+
 参数说明：
-- `--tables` 表数量 (并行分区扩大工作集)
-- `--table-size` 每表行数 (增大数据量)
-- `--engine` 存储引擎 (默认 InnoDB，可切换 MyISAM 观察写放大差异)
+- `--iterations`: 执行的迭代次数
+- `--scenario`: write-heavy | read-only
+- `--threads`: 并发线程数（默认4）
+- `--readonly-ops`: 每次读迭代的操作数（默认1000）
+- `--write-ops`: 每次写迭代的操作数（默认500）
 
-数据准备只需要执行一次（修改参数需重新 prepare）。
----
-## 🚀 运行实验
-读写混合：
+### 5. 清理数据
 ```bash
-./run_mysql_oltp_experiment.sh --threads 32 --time 120
+# 清理所有测试数据和日志
+./cleanup_mysql_data.sh --db sbtest -y
 ```
-只读：
-```bash
-./run_mysql_oltp_experiment.sh --threads 32 --time 120 --readonly
-```
-高写入压力（更大表 + 更多线程）：
-```bash
-./run_mysql_oltp_experiment.sh --threads 64 --time 180 --tables 32 --table-size 200000
-```
-核心参数：
-- `--threads` 并发线程数 → 影响事务速率
-- `--time` 运行时长 (秒)
-- `--readonly` 切换到只读脚本减少写入
-- `--tables` / `--table-size` 控制数据集大小（缓存命中 vs 页分裂）
-- `--engine` InnoDB / MyISAM 对比写放大与脏页行为
 
-日志：`logs/sysbench_*.log` 含 `/usr/bin/time -v` 与 sysbench 输出，脚本末尾提取吞吐 & 延迟摘要。
----
-## 📊 实验思路
-- 只读模式：主要缓存查找 + MVCC 读取，脏页少 → 增量快照小。
-- 读写混合：UPDATE / INSERT / DELETE 产生 redo/undo、页分裂 → 脏页显著增加。
-- 增大线程 + 数据集：放大竞争与缓存 miss，更多页修改 → 快照增量进一步扩大。
+## 📊 工作负载特点
 
-通过不同配置矩阵 (线程 × 只读/读写 × 表规模 × 引擎) 对比增量文件，建立 **事务写入强度 ↔ 快照增量** 关联曲线。
----
-## � 极简模式
+### 完整实验模式 (`run_mysql_oltp_experiment.sh`)
+基于你原始的 `mysql_workload.sh` 的4阶段设计：
+1. **阶段1**: 只读操作 (20,000 requests)
+2. **阶段2**: 读写混合 (10,000 requests)  
+3. **阶段3**: 额外只读 (5,000 requests)
+4. **阶段4**: 最终读写 (5,000 requests)
+
+### 简单实验模式 (`run_simple_experiment.sh`)
+- **write-heavy**: 读写混合，UPDATE/INSERT/SELECT
+- **read-only**: 纯查询操作
+
+### 迭代次数模式 (`run_simple_iterations.sh`)
+- **write-heavy**: 每次迭代500个写操作，测量固定工作量耗时
+- **read-only**: 每次迭代1000个读操作，测量固定工作量耗时
+
+## 🔍 与原始脚本的对应关系
+
+| 新脚本 | 原始脚本 | 说明 |
+|--------|----------|------|
+| `prepare_mysql_oltp.sh` | `mysql_prepare.sh` | 数据库和表准备 |
+| `run_mysql_oltp_experiment.sh` | `mysql_workload.sh` | 主要工作负载测试 |
+| `run_simple_experiment.sh` | - | 基于时间的简单场景测试 |
+| `run_simple_iterations.sh` | - | 基于迭代次数的固定工作量测试 |
+| `cleanup_mysql_data.sh` | `mysql_cleanup.sh` | 数据清理 |
+
+## 🐛 故障排除
+
+### ERROR 1698 权限问题
 ```bash
-# 写入为主（更新 + 少量插入）
-./run_simple_experiment.sh --duration 180 --scenario write-heavy
-# 只读查询
-./run_simple_experiment.sh --duration 180 --scenario read-only
+./fix_error_1698.sh
 ```
-`write-heavy`：UPDATE + 偶发 INSERT + SELECT 混合；`read-only`：仅 SELECT。
-参数：`--duration`、`--scenario write-heavy|read-only`。
----
-## �📂 项目结构
+
+### 检查sysbench版本
+```bash
+sysbench --version
+sysbench --help | grep -A 10 "Available tests"
 ```
-mysql-oltp-snapshot-experiment/
-├── install.sh
-├── prepare_mysql_oltp.sh
-├── run_mysql_oltp_experiment.sh
-├── clean_mysql_oltp_outputs.sh
-├── logs/
-└── README.md
+
+### 手动验证数据库
+```bash
+mysql -uroot -e "USE sbtest; SHOW TABLES; SELECT COUNT(*) FROM sbtest1;"
 ```
----
-## 📝 许可证
-MIT License
+
+## 📈 性能输出
+
+修复后的脚本会输出：
+- 每阶段执行时间和退出代码
+- 总执行时间（纳秒精度）
+- 性能摘要（TPS、延迟等）
+- 详细日志文件路径
+
+所有日志保存在 `./logs/` 目录中，格式：`sysbench_YYYYMMDD_HHMMSS.log`
+
+## ⚡ 快速开始
+
+### 基于时间的测试（传统方式）
+```bash
+# 1. 准备环境
+./prepare_mysql_oltp.sh
+
+# 2. 运行测试
+./run_mysql_oltp_experiment.sh --threads 4 --time 90
+
+# 3. 查看结果
+ls -la logs/
+```
+
+### 基于迭代次数的测试（论文降速分析推荐）
+```bash
+# 1. 准备环境
+./prepare_mysql_oltp.sh --tables 16 --table-size 100000
+
+# 2. 运行固定工作量测试
+./run_simple_iterations.sh --iterations 50 --scenario write-heavy --threads 4
+
+# 3. 查看性能指标
+tail logs/simple_iterations.log
+```
+
+迭代次数模式的优势：
+- **一致性**: 每次测试相同的操作数量，消除时间变化影响
+- **可比性**: 不同配置下完成相同工作量的时间对比
+- **降速分析**: 直接计算 `avg_sec_per_iter` 的变化百分比
+
+这个修复版本应该能够在你的Ubuntu 16环境中正确运行，因为它使用了与你原始工作脚本相同的语法和逻辑。

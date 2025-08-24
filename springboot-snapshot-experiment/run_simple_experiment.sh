@@ -4,7 +4,9 @@ set -euo pipefail
 WORKDIR="./workdir"
 APP_NAME="demo-springboot-app"
 APP_DIR="$WORKDIR/$APP_NAME"
-LOGDIR="./logs"
+# Use an absolute logs path so redirects still work after we cd into the app directory
+ROOT_DIR="$(pwd)"
+LOGDIR="$ROOT_DIR/logs"
 SCENARIO="mix" # alloc|compute|mix
 DURATION=120
 JAVA_HEAP_MB=512
@@ -30,8 +32,33 @@ if [ "$PORT" -eq 0 ]; then PORT=$(( 8100 + RANDOM % 500 )); fi
 JAVA_CMD=(java -Xms${JAVA_HEAP_MB}m -Xmx${JAVA_HEAP_MB}m -XX:+UseG1GC -jar "$JAR" --server.port=$PORT)
 "${JAVA_CMD[@]}" > "$LOGDIR/app_stdout.log" 2>&1 &
 APP_PID=$!
-sleep 5
-if ! kill -0 $APP_PID 2>/dev/null; then echo "[ERROR] App failed to start"; exit 1; fi
+echo "[INFO] Waiting for app (PID=$APP_PID) to become ready on port $PORT ..." | tee -a "$LOGDIR/simple_run.log"
+READY=0
+# Up to ~24s (40 * 0.6) with log-based fallback detection
+for i in {1..40}; do
+  if ! kill -0 $APP_PID 2>/dev/null; then
+    echo "[ERROR] JVM exited early (see $LOGDIR/app_stdout.log)" | tee -a "$LOGDIR/simple_run.log"
+    exit 1
+  fi
+  # HTTP probe
+  if curl -s --max-time 1 "http://127.0.0.1:${PORT}/cacheSize" >/dev/null 2>&1; then
+    READY=1; break
+  fi
+  # Log-based fallback (maybe endpoint not yet mapped when first probed)
+  if grep -q "Started DemoApplication" "$LOGDIR/app_stdout.log" 2>/dev/null; then
+    READY=1; break
+  fi
+  if grep -q "Tomcat started on port (s):" "$LOGDIR/app_stdout.log" 2>/dev/null; then
+    READY=1; break
+  fi
+  sleep 0.6
+done
+if [ $READY -ne 1 ]; then
+  echo "[ERROR] App failed to become ready within timeout. Last 80 lines of stdout:" | tee -a "$LOGDIR/simple_run.log"
+  tail -n 80 "$LOGDIR/app_stdout.log" || true
+  kill $APP_PID 2>/dev/null || true
+  exit 1
+fi
 
 END=$(( $(date +%s) + DURATION ))
 STEP_ALLOC=4   # 每轮分配 4MB (上限内部有 MAX_ENTRIES=50)

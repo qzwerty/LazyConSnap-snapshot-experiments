@@ -67,6 +67,27 @@ chmod +x *.sh
 ```
 `decode`：完整解码丢弃视频输出；`read`：仅顺序读取片段模拟最小写入。日志 >200MB 自动停止。
 参数：`--duration`、`--scenario decode|read`。
+
+前置条件说明：
+| 场景 | 必需文件 | 如何获得 | 备注 |
+|------|----------|----------|------|
+| decode | `workdir/playlist.txt` + `workdir/media/*` | 运行 `./prepare_mplayer_input.sh --url <媒资>` 或 `--count --duration` 生成 dummy | playlist 自动生成 |
+| read   | 同上 | 同上 | 读取相同文件子集，无额外生成 |
+
+快速示例：
+```bash
+./prepare_mplayer_input.sh --count 3 --duration 120
+./run_simple_experiment.sh --duration 180 --scenario decode
+```
+
+### ⏱️ 按迭代次数模式（新）
+一次迭代 = 针对首个媒体文件 decode 或 read：
+```bash
+./run_simple_iterations.sh --iterations 60 --scenario decode
+./run_simple_iterations.sh --iterations 120 --scenario read
+```
+日志：`logs/simple_iterations.log` 含平均耗时。
+参数：`--iterations`、`--scenario`。
 ---
 ## �📂 项目结构
 ```
