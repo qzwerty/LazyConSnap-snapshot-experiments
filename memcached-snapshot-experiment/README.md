@@ -70,7 +70,7 @@ chmod +x *.sh
 快速示例：
 ```bash
 # 预填充并（必要时）启动 memcached
-./prepare_memcached_input.sh --keys 60000 --size 256
+./prepare_memcached_input.sh --keys 30000 --size 256
 # 运行简单写入主导场景
 ./run_simple_experiment.sh --duration 180 --scenario write-heavy
 ```

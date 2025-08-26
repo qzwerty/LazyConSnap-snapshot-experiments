@@ -108,7 +108,7 @@ while iter_cnt < iterations:
         except Exception:
             break
     if iter_cnt % 10 == 0 or iter_cnt==iterations:
-        log_line(f'iter={iter_cnt} keys={len(keys)}')
+        log_line('iter={} keys={}'.format(iter_cnt, len(keys)))
     try:
         size_mb=int(subprocess.check_output(['du','-sm',log_dir]).split()[0])
         if size_mb>200:
@@ -117,8 +117,10 @@ while iter_cnt < iterations:
 
 elapsed=time.time()-start
 log_line('[INFO] finished iter={} elapsed_sec={:.4f}'.format(iter_cnt,elapsed))
-log_line('[RESULT] scenario={} iterations_target={} iterations_done={} elapsed_seconds={:.4f} avg_sec_per_iter={:.6f}'.format(
-    scenario, iterations, iter_cnt, elapsed, (elapsed/iter_cnt) if iter_cnt else 0.0))
+result_line='[RESULT] scenario={} iterations_target={} iterations_done={} elapsed_seconds={:.4f} avg_sec_per_iter={:.6f}'.format(
+    scenario, iterations, iter_cnt, elapsed, (elapsed/iter_cnt) if iter_cnt else 0.0)
+log_line(result_line)
+print(result_line)
 try: s.close()
 except: pass
 EOF
